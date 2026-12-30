@@ -2,7 +2,7 @@
 
 **Project:** KeyMania (Web-Based Piano Rhythm Game & Chord Trainer)  
 **Date:** 2026-12-30  
-**Status:** Roadmap Phases 0–3 complete and verified; Phase 4 not started
+**Status:** Roadmap Phases 0–4 complete and verified; multiplayer/guitar expansion remains future work
 
 ---
 
@@ -16,7 +16,8 @@
 | **Phase 1 — Core Game Loop** | Song select, Beginner/Intermediate/Advanced difficulty, countdown, combo multiplier (`×1–×4`), progress bar, pause/restart, and result screen | `frontend/src/App.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/components/CountdownOverlay.jsx`, `frontend/src/components/ControlBar.jsx`, `frontend/src/components/ResultModal.jsx`, `frontend/src/engine/judge.js` | **Verified** |
 | **Phase 2 — Learning Features** | Practice Mistakes, early/late timing feedback, metronome/count-in with toggle, Beginner Lessons, and difficulty-specific timing windows | `frontend/src/components/ResultModal.jsx`, `frontend/src/components/HudOverlay.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/engine/audioEngine.js`, `frontend/src/engine/judge.js`, `frontend/src/engine/lessons.js` | **Verified** |
 | **Phase 3 — Player Progression** | XP, level, stars per song, mastery, daily practice goal, streak, progress rewards, and local persistence | `frontend/src/services/progression.js`, `frontend/src/App.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/components/ResultModal.jsx` | **Verified** |
-| **Phase 4 — Social & Advanced Features** | Multiplayer, backend-synced progression, guitar implementation, and advanced competitive systems | — | **Not started** |
+| **Phase 4 — Account Progression Sync** | Authenticated XP, level, stars, mastery, daily goal, and streak are persisted per user in Laravel and rehydrated by React; guest fallback remains local | `app/Http/Controllers/Api/ProgressionController.php`, `app/Models/UserProgression.php`, `app/Models/SongProgression.php`, `database/migrations/2026_12_30_000007..000008_*`, `frontend/src/services/api.js`, `frontend/src/App.jsx` | **Verified** |
+| **Future Phase 5 — Social & Instrument Expansion** | Multiplayer, guitar/bass gameplay content, and advanced competitive systems | — | **Not started** |
 
 ### Roadmap Verification Evidence
 
@@ -26,6 +27,8 @@
 - Browser verification: song select, difficulty selection, countdown, pause, restart, and result screen passed.
 - Browser verification: lesson modal, guided lesson start, metronome toggle, XP reward, streak, daily goal, and Practice Mistakes passed.
 - Progression unit smoke check: XP, level, stars, mastery, daily minutes, and streak updated correctly.
+- `php artisan test`: Passed, including authenticated progression read/write coverage (8 assertions).
+- `GET /api/progression` and `POST /api/progression/sessions` verified behind Bearer-token auth; account data is stored in `user_progressions` and `song_progressions`.
 - Known non-blocking build warning: React bundle is approximately 580 kB and can be code-split later.
 
 | Checkpoint | Scope | Key Files | Status |
@@ -55,9 +58,11 @@ Untuk skema database, ERD, dan arus data lengkap, lihat dokumen terpisah: [DATAB
 - `GET /api/songs/{song}/scores` — Retrieve score history ordered by `played_at` desc
 - `GET /api/leaderboard` — Global Ranked Score leaderboard (`?instrument=piano`)
 - `GET /api/songs/{song}/leaderboard` — Per-song leaderboard ordered by best score desc
+- `GET /api/progression` — Read the authenticated player's progression profile
+- `POST /api/progression/sessions` — Persist a completed song session and return updated XP/progression
 
 ## Verification Evidence
 - `cd frontend && npm run build`: Passed (`vite build`)
 - `cd frontend && npm run lint`: Passed (`oxlint`, 0 warnings, 0 errors across 18 files)
-- `php artisan test`: Passed (2 tests, 2 assertions)
-- `php artisan migrate`: All 6 custom migrations applied (`DONE`)
+- `php artisan test`: Passed (3 tests, 10 assertions)
+- `php artisan migrate`: All 8 custom migrations applied (`DONE`)

@@ -12,8 +12,11 @@ erDiagram
     users ||--o{ songs : "uploads"
     users ||--o{ scores : "records"
     users ||--o{ favorites : "bookmarks"
+    users ||--|| user_progressions : "owns"
+    users ||--o{ song_progressions : "masters"
     songs ||--o{ scores : "has"
     songs ||--o{ favorites : "marked in"
+    songs ||--o{ song_progressions : "tracked by"
 
     users {
         bigint id PK
@@ -66,6 +69,32 @@ erDiagram
         bigint song_id FK "cascadeOnDelete"
         timestamp created_at
     }
+
+    user_progressions {
+        bigint id PK
+        bigint user_id FK UK
+        int xp
+        int level
+        int streak
+        int daily_goal_minutes
+        int practiced_minutes_today
+        date practice_date
+        date last_practice_date
+        timestamps created_at_updated_at
+    }
+
+    song_progressions {
+        bigint id PK
+        bigint user_id FK
+        bigint song_id FK "nullable"
+        string song_key
+        tinyint stars "0-3"
+        decimal mastery "0-100"
+        decimal best_accuracy "0-100"
+        bigint best_score
+        int plays
+        timestamps created_at_updated_at
+    }
 ```
 
 ---
@@ -78,6 +107,7 @@ flowchart LR
     AuthAPI["AuthController (/api/auth/*)"]
     SongAPI["SongController (/api/songs/*)"]
     ScoreAPI["ScoreController (/api/scores)"]
+    ProgressionAPI["ProgressionController (/api/progression/*)"]
     Storage["Public Disk (storage/app/public/midis/)"]
     DB[("MySQL Database")]
 
@@ -89,6 +119,8 @@ flowchart LR
     Client -->|"Toggle Favorite / List Songs"| SongAPI
     Client -->|"Finish Song -> Save Score"| ScoreAPI
     ScoreAPI -->|"Insert score (user_id, song_id, instrument)"| DB
+    Client -->|"Finish song -> sync progression (Bearer)"| ProgressionAPI
+    ProgressionAPI -->|"Upsert XP, level, streak & song mastery"| DB
 ```
 
 ---
@@ -102,6 +134,8 @@ flowchart LR
 | `songs` | `id` | `user_id` → `users.id` (`nullable`, `nullOnDelete`) | Menyimpan metadata `.mid` & `instrument` (`piano`/`guitar`/`bass`) |
 | `scores` | `id` | `user_id` → `users.id` (`nullable`, `cascadeOnDelete`)<br>`song_id` → `songs.id` (`cascadeOnDelete`) | Menyimpan hasil sesi main; sumber kalkulasi Personal Best per user |
 | `favorites` | `id` | `user_id` → `users.id` (`cascadeOnDelete`)<br>`song_id` → `songs.id` (`cascadeOnDelete`) | `unique(user_id, song_id)` mencegah duplikasi bookmark lagu |
+| `user_progressions` | `id` | `user_id` → `users.id` (`cascadeOnDelete`, unique) | Satu profil progression per akun; menyimpan XP, level, streak, dan target latihan harian |
+| `song_progressions` | `id` | `user_id` → `users.id` (`cascadeOnDelete`)<br>`song_id` → `songs.id` (`nullable`, `nullOnDelete`) | `unique(user_id, song_key)`; menyimpan stars, mastery, best score/accuracy, dan jumlah play |
 
 ---
 

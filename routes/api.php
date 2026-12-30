@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\LeaderboardController;
+use App\Http\Controllers\Api\ProgressionController;
 use App\Http\Controllers\Api\ScoreController;
 use App\Http\Controllers\Api\SongController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,8 @@ Route::middleware('api.auth')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/songs/{song}/favorite', [SongController::class, 'toggleFavorite']);
+    Route::get('/progression', [ProgressionController::class, 'show']);
+    Route::post('/progression/sessions', [ProgressionController::class, 'storeSession']);
 });
 
 // Songs & Scores (optional auth attaches user_id & personal stats when logged in)

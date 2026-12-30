@@ -32,11 +32,13 @@ import { awardSession, loadProgression } from './services/progression';
 import {
   deleteSong,
   fetchMe,
+  fetchProgression,
   fetchSongMidiBuffer,
   fetchSongs,
   getAuthToken,
   logout,
   saveScore,
+  saveProgressionSession,
   setAuthToken,
   toggleFavorite,
   uploadSong,
@@ -138,6 +140,7 @@ export default function App() {
   });
   const judgmentCounterRef = useRef(0);
   const metronomeBeatRef = useRef(-1);
+  const progressionSyncVersionRef = useRef(0);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -214,6 +217,24 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    const requestVersion = progressionSyncVersionRef.current;
+    fetchProgression()
+      .then((remote) => {
+        if (!cancelled && requestVersion === progressionSyncVersionRef.current) {
+          setProgression(remote);
+        }
+      })
+      .catch(() => {
+        // Keep the local fallback when the progression endpoint is unavailable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   // Load songs when entering lobby or playing
   useEffect(() => {
@@ -449,6 +470,18 @@ export default function App() {
           durationMs: song.durationMs / Math.max(0.25, speedRef.current),
         });
         setProgression(progressionUpdate.profile);
+        if (user) {
+          progressionSyncVersionRef.current += 1;
+          saveProgressionSession({
+            song_key: String(progressionSongId),
+            song_id: typeof progressionSongId === 'number' ? progressionSongId : null,
+            score: finalStats.score,
+            accuracy: finalStats.accuracy,
+            duration_ms: Math.round(song.durationMs / Math.max(0.25, speedRef.current)),
+          })
+            .then((remote) => setProgression(remote.progression))
+            .catch(() => {});
+        }
         const mistakeNotes = notes
           .filter((note) => note.status === 'missed')
           .map(({ status: _status, ...note }) => note);
@@ -485,7 +518,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, isPlaying, song, instrument, progression, recordJudgment, refreshLibrary]);
+  }, [screen, isPlaying, song, instrument, user, progression, recordJudgment, refreshLibrary]);
 
   const resetSession = useCallback(
     (targetSong = song) => {
@@ -601,6 +634,8 @@ export default function App() {
       await logout();
     }
     setUser(null);
+    progressionSyncVersionRef.current += 1;
+    setProgression(loadProgression());
     setScreen('auth');
   };
 

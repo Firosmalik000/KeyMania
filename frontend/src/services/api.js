@@ -73,6 +73,18 @@ export async function fetchMe() {
   return requestJson('/auth/me');
 }
 
+export async function fetchProgression() {
+  return requestJson('/progression');
+}
+
+export async function saveProgressionSession(payload) {
+  return requestJson('/progression/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function logout() {
   try {
     await requestJson('/auth/logout', { method: 'POST' });
