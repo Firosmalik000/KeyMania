@@ -16,6 +16,14 @@ KeyMania is a full-stack falling-notes piano rhythm game and interactive chord t
 
 ---
 
+## Documentation
+- [Documentation Index](docs/INDEX.md)
+- [Application Blueprint](docs/architecture/APP_BLUEPRINT.md)
+- [Database Architecture & Data Flow](docs/architecture/DATABASE_ARCHITECTURE.md)
+- [Development Checkpoints](docs/checkpoints/CHECKPOINT.md)
+
+---
+
 ## Getting Started Locally
 
 ### 1. Backend (Laravel API)
