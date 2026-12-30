@@ -8,6 +8,16 @@ export const TIMING_WINDOWS = {
   MISS: 140,   // > 140ms -> auto-miss (0 pts)
 };
 
+export const DIFFICULTY_WINDOWS = {
+  Beginner: { PERFECT: 60, GOOD: 120, MISS: 180 },
+  Intermediate: TIMING_WINDOWS,
+  Advanced: { PERFECT: 30, GOOD: 65, MISS: 100 },
+};
+
+export function getTimingWindows(difficulty = 'Intermediate') {
+  return DIFFICULTY_WINDOWS[difficulty] || TIMING_WINDOWS;
+}
+
 export const POINTS = {
   PERFECT: 300,
   GOOD: 100,
@@ -20,6 +30,8 @@ export function createInitialStats(totalNotes = 0) {
     score: 0,
     combo: 0,
     maxCombo: 0,
+    multiplier: 1,
+    maxMultiplier: 1,
     perfectCount: 0,
     goodCount: 0,
     missCount: 0,
@@ -50,32 +62,46 @@ export function calculateGrade(accuracy) {
   return 'D';
 }
 
-export function evaluateHitTiming(absDeltaMs) {
-  if (absDeltaMs <= TIMING_WINDOWS.PERFECT) return 'PERFECT';
-  if (absDeltaMs <= TIMING_WINDOWS.GOOD) return 'GOOD';
-  if (absDeltaMs <= TIMING_WINDOWS.MISS) return 'MISS';
+export function evaluateHitTiming(absDeltaMs, timingWindows = TIMING_WINDOWS) {
+  if (absDeltaMs <= timingWindows.PERFECT) return 'PERFECT';
+  if (absDeltaMs <= timingWindows.GOOD) return 'GOOD';
+  if (absDeltaMs <= timingWindows.MISS) return 'MISS';
   return null;
 }
 
 export function applyJudgment(stats, judgment) {
-  let { score, combo, maxCombo, perfectCount, goodCount, missCount, totalNotes } = stats;
+  let {
+    score,
+    combo,
+    maxCombo,
+    multiplier = 1,
+    maxMultiplier = 1,
+    perfectCount,
+    goodCount,
+    missCount,
+    totalNotes,
+  } = stats;
 
   if (judgment === 'PERFECT') {
     perfectCount += 1;
     combo += 1;
-    score += POINTS.PERFECT;
+    multiplier = Math.min(4, 1 + Math.floor(combo / 10));
+    score += POINTS.PERFECT * multiplier;
   } else if (judgment === 'GOOD') {
     goodCount += 1;
     combo += 1;
-    score += POINTS.GOOD;
+    multiplier = Math.min(4, 1 + Math.floor(combo / 10));
+    score += POINTS.GOOD * multiplier;
   } else if (judgment === 'MISS') {
     missCount += 1;
     combo = 0;
+    multiplier = 1;
   }
 
   if (combo > maxCombo) {
     maxCombo = combo;
   }
+  maxMultiplier = Math.max(maxMultiplier, multiplier);
 
   const accuracy = calculateLiveAccuracy(perfectCount, goodCount, missCount);
   const grade = calculateGrade(accuracy);
@@ -85,6 +111,8 @@ export function applyJudgment(stats, judgment) {
     score,
     combo,
     maxCombo,
+    multiplier,
+    maxMultiplier,
     perfectCount,
     goodCount,
     missCount,

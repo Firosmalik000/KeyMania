@@ -2,11 +2,31 @@
 
 **Project:** KeyMania (Web-Based Piano Rhythm Game & Chord Trainer)  
 **Date:** 2026-12-30  
-**Status:** All Phases (1–4) + Auth, Favorites & osu!-Style Lobby Complete
+**Status:** Roadmap Phases 0–3 complete and verified; Phase 4 not started
 
 ---
 
 ## Checkpoint Summary
+
+## Product Roadmap Checkpoints
+
+| Roadmap Phase | Scope | Key Files | Status |
+| :--- | :--- | :--- | :--- |
+| **Phase 0 — Laravel Integration** | React frontend is served by Laravel at `/`; integrated build writes to `public/game/`; guest users open the lobby directly; `/game` redirects to `/` | `routes/web.php`, `frontend/vite.config.js`, `package.json`, `composer.json`, `.gitignore` | **Verified** |
+| **Phase 1 — Core Game Loop** | Song select, Beginner/Intermediate/Advanced difficulty, countdown, combo multiplier (`×1–×4`), progress bar, pause/restart, and result screen | `frontend/src/App.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/components/CountdownOverlay.jsx`, `frontend/src/components/ControlBar.jsx`, `frontend/src/components/ResultModal.jsx`, `frontend/src/engine/judge.js` | **Verified** |
+| **Phase 2 — Learning Features** | Practice Mistakes, early/late timing feedback, metronome/count-in with toggle, Beginner Lessons, and difficulty-specific timing windows | `frontend/src/components/ResultModal.jsx`, `frontend/src/components/HudOverlay.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/engine/audioEngine.js`, `frontend/src/engine/judge.js`, `frontend/src/engine/lessons.js` | **Verified** |
+| **Phase 3 — Player Progression** | XP, level, stars per song, mastery, daily practice goal, streak, progress rewards, and local persistence | `frontend/src/services/progression.js`, `frontend/src/App.jsx`, `frontend/src/components/OsuLobby.jsx`, `frontend/src/components/ResultModal.jsx` | **Verified** |
+| **Phase 4 — Social & Advanced Features** | Multiplayer, backend-synced progression, guitar implementation, and advanced competitive systems | — | **Not started** |
+
+### Roadmap Verification Evidence
+
+- `npm --prefix frontend run lint`: Passed with 0 warnings and 0 errors.
+- `npm run build`: Passed; Laravel assets and React game bundle generated successfully.
+- Browser verification: `piano-app.test` opened the lobby directly as Guest.
+- Browser verification: song select, difficulty selection, countdown, pause, restart, and result screen passed.
+- Browser verification: lesson modal, guided lesson start, metronome toggle, XP reward, streak, daily goal, and Practice Mistakes passed.
+- Progression unit smoke check: XP, level, stars, mastery, daily minutes, and streak updated correctly.
+- Known non-blocking build warning: React bundle is approximately 580 kB and can be code-split later.
 
 | Checkpoint | Scope | Key Files | Status |
 | :--- | :--- | :--- | :--- |

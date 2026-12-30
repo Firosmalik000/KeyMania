@@ -73,6 +73,10 @@ export function playNoteDuration(midi, durationSec = 0.3, velocity = 0.7) {
   }
 }
 
+export function playMetronomeClick(accent = false) {
+  playNoteDuration(accent ? 84 : 79, 0.08, accent ? 0.65 : 0.42);
+}
+
 export function releaseAllNotes() {
   if (synth) {
     synth.releaseAll();

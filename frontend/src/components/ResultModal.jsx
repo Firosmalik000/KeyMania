@@ -16,7 +16,11 @@ export default function ResultModal({
   speedRate,
   personalBest,
   isNewBest,
+  difficulty,
+  progression,
+  mistakeNotes = [],
   onRetry,
+  onPracticeMistakes,
   onClose,
   onBackToLobby,
 }) {
@@ -47,7 +51,7 @@ export default function ResultModal({
             </div>
             <h2 className="mt-1 text-lg font-bold text-white truncate">{song.title}</h2>
             <p className="text-xs text-slate-400">
-              {mode === 'wait' ? 'Wait Mode' : 'Rhythm Mode'} · {speedRate.toFixed(2)}x Speed
+              {difficulty} · {mode === 'wait' ? 'Wait Mode' : 'Rhythm Mode'} · {speedRate.toFixed(2)}x Speed
             </p>
           </div>
 
@@ -65,7 +69,9 @@ export default function ResultModal({
                   {stats.accuracy.toFixed(2)}%
                 </span>
                 <span className="text-slate-600">·</span>
-                <span className="text-slate-300">Max Combo {stats.maxCombo}x</span>
+                <span className="text-slate-300">
+                  Max Combo {stats.maxCombo}x · Max Multiplier ×{stats.maxMultiplier || 1}
+                </span>
               </div>
             </div>
 
@@ -91,6 +97,20 @@ export default function ResultModal({
               </div>
               <div className="font-mono font-bold">
                 {personalBest.score.toLocaleString()} ({personalBest.grade})
+              </div>
+            </div>
+          )}
+
+          {progression && (
+            <div className="mb-5 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-fuchsia-200">Progress Reward</span>
+                <span className="font-mono text-fuchsia-300">+{progression.xpEarned} XP</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-300">
+                <span className="text-amber-300">{'★'.repeat(progression.stars)}{'☆'.repeat(3 - progression.stars)}</span>
+                <span>Mastery {progression.songProgress.mastery.toFixed(0)}%</span>
+                <span>Level {progression.profile.level}</span>
               </div>
             </div>
           )}
@@ -124,7 +144,15 @@ export default function ResultModal({
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {mistakeNotes.length > 0 && (
+              <button
+                onClick={onPracticeMistakes}
+                className="flex flex-1 basis-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 py-2.5 text-sm font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-[0.98]"
+              >
+                Practice {mistakeNotes.length} Mistake{mistakeNotes.length === 1 ? '' : 's'}
+              </button>
+            )}
             <button
               onClick={onRetry}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-cyan-500 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-400 active:scale-[0.98]"

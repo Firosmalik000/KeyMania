@@ -16,6 +16,8 @@ import {
   Usb,
 } from 'lucide-react';
 import { INSTRUMENT_LIST } from '../engine/devices/deviceRegistry';
+import { DIFFICULTIES, inferDifficulty } from '../engine/difficulty';
+import { LESSONS } from '../engine/lessons';
 import { fetchSongScores } from '../services/api';
 import LeaderboardModal from './LeaderboardModal';
 
@@ -35,6 +37,8 @@ export default function OsuLobby({
   instrument = 'piano',
   mode,
   speedRate,
+  difficulty,
+  progression,
   midiStatus,
   isLoading,
   apiError,
@@ -43,6 +47,8 @@ export default function OsuLobby({
   onSelectMidiDevice,
   onModeChange,
   onSpeedChange,
+  onDifficultyChange,
+  onStartLesson,
   onStartGame,
   onUploadMidi,
   onToggleFavorite,
@@ -57,6 +63,7 @@ export default function OsuLobby({
   const [loadingScores, setLoadingScores] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [leaderboardTab, setLeaderboardTab] = useState('global');
+  const [lessonOpen, setLessonOpen] = useState(false);
   const fileInputRef = useRef(null);
 
   const midiConnected = midiStatus.devices.length > 0;
@@ -69,6 +76,7 @@ export default function OsuLobby({
       artist: 'KeyMania Built-in',
       bpm: 100,
       duration_ms: 21000,
+      difficulty: 'Beginner',
       is_demo: true,
       is_favorite: false,
       plays_count: 0,
@@ -124,6 +132,16 @@ export default function OsuLobby({
   };
 
   const activeEntry = selectedSongMeta || allEntries[0];
+  const activeDifficulty = difficulty || inferDifficulty(activeEntry);
+  const activeProgress = progression?.songs?.[activeEntry.id] || {
+    stars: 0,
+    mastery: 0,
+    plays: 0,
+  };
+  const dailyGoalPct = Math.min(
+    100,
+    ((progression?.practicedMinutesToday || 0) / Math.max(1, progression?.dailyGoalMinutes || 10)) * 100
+  );
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0b0f19] text-slate-100">
@@ -144,6 +162,12 @@ export default function OsuLobby({
         </div>
 
         <div className="flex items-center gap-2.5">
+          <div className="hidden items-center gap-2 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-3 py-1.5 md:flex">
+            <span className="font-mono text-xs font-black text-fuchsia-200">LV {progression?.level || 1}</span>
+            <span className="text-[11px] text-fuchsia-300">{(progression?.xp || 0).toLocaleString()} XP</span>
+            <span className="h-3 w-px bg-fuchsia-400/30" />
+            <span className="text-[11px] font-bold text-amber-300">🔥 {progression?.streak || 0}</span>
+          </div>
           {/* MIDI Device Selector / Status */}
           {midiConnected ? (
             <div className="hidden md:flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
@@ -180,6 +204,14 @@ export default function OsuLobby({
           >
             <Trophy className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Leaderboard</span>
+          </button>
+
+          <button
+            onClick={() => setLessonOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25"
+          >
+            <GraduationCap className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Lessons</span>
           </button>
 
           {/* Upload .mid */}
@@ -267,6 +299,19 @@ export default function OsuLobby({
               </div>
             </div>
 
+            <div className="mb-4 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+                <span>Daily Practice Goal</span>
+                <span>{progression?.practicedMinutesToday || 0}/{progression?.dailyGoalMinutes || 10} min</span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-950/70">
+                <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width]" style={{ width: `${dailyGoalPct}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-emerald-200/70">
+                {dailyGoalPct >= 100 ? 'Goal complete — keep the streak alive!' : `🔥 ${progression?.streak || 0} day streak`}
+              </p>
+            </div>
+
             {/* Song Title & Favorite */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -280,6 +325,16 @@ export default function OsuLobby({
                   {activeEntry.artist || 'MIDI Track'} · {activeEntry.bpm} BPM ·{' '}
                   {formatDuration(activeEntry.duration_ms)}
                 </p>
+                <span className="mt-2 inline-flex rounded-md border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  {activeDifficulty}
+                </span>
+                <div className="mt-3 flex items-center gap-3 text-[11px]">
+                  <span className="font-bold tracking-widest text-amber-300">
+                    {'★'.repeat(activeProgress.stars)}{'☆'.repeat(3 - activeProgress.stars)}
+                  </span>
+                  <span className="text-slate-400">Mastery {activeProgress.mastery.toFixed(0)}%</span>
+                  <span className="text-slate-500">{activeProgress.plays || 0} plays</span>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
@@ -412,6 +467,29 @@ export default function OsuLobby({
 
             {/* Speed Modifier */}
             <div className="mt-5">
+              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                Difficulty
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {DIFFICULTIES.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => onDifficultyChange?.(level)}
+                    className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition ${
+                      activeDifficulty === level
+                        ? 'border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-200'
+                        : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Speed Modifier */}
+            <div className="mt-5">
               <div className="mb-2 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-400">
                   <Gauge className="h-3.5 w-3.5" />
@@ -515,6 +593,7 @@ export default function OsuLobby({
             ) : (
               filteredEntries.map((item) => {
                 const isSelected = activeEntry.id === item.id;
+                const itemProgress = progression?.songs?.[item.id];
                 return (
                   <div
                     key={item.id}
@@ -535,11 +614,22 @@ export default function OsuLobby({
                             DEMO
                           </span>
                         )}
+                        <span className="rounded bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-300">
+                          {item.difficulty || inferDifficulty(item)}
+                        </span>
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400">
                         {item.bpm} BPM · {formatDuration(item.duration_ms)}
                         {typeof item.id === 'number' && ` · ${item.plays_count || 0} plays`}
                       </div>
+                      {itemProgress && (
+                        <div className="mt-1 flex items-center gap-2 text-[10px]">
+                          <span className="font-bold tracking-wider text-amber-300">
+                            {'★'.repeat(itemProgress.stars)}{'☆'.repeat(3 - itemProgress.stars)}
+                          </span>
+                          <span className="text-slate-500">Mastery {itemProgress.mastery.toFixed(0)}%</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -601,6 +691,52 @@ export default function OsuLobby({
         currentUserId={user?.id}
         onClose={() => setLeaderboardOpen(false)}
       />
+
+      {lessonOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md">
+          <div className="w-full max-w-lg rounded-2xl border border-emerald-400/30 bg-slate-900 p-5 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-emerald-300">
+                  <GraduationCap className="h-5 w-5" />
+                  <h2 className="text-lg font-black text-white">Beginner Lessons</h2>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">
+                  Short guided drills. The game waits for each note or chord.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLessonOpen(false)}
+                className="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {LESSONS.map((lesson, index) => (
+                <button
+                  key={lesson.id}
+                  type="button"
+                  onClick={() => {
+                    setLessonOpen(false);
+                    onStartLesson?.(lesson.id);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-left transition hover:border-emerald-400/60 hover:bg-emerald-500/10"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 font-mono text-sm font-black text-emerald-300">
+                    {index + 1}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold text-white">{lesson.title}</span>
+                    <span className="mt-0.5 block text-xs text-slate-400">{lesson.description}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

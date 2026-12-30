@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Gauge,
   Keyboard,
   Library,
@@ -34,12 +35,16 @@ export default function ControlBar({
   loopStartMs,
   loopEndMs,
   loopEnabled,
+  difficulty,
+  countdownActive,
+  metronomeOn,
   onTogglePlay,
   onRestart,
   onSeek,
   onModeChange,
   onSpeedChange,
   onToggleAudio,
+  onToggleMetronome,
   onSetLoopA,
   onSetLoopB,
   onToggleLoop,
@@ -93,7 +98,7 @@ export default function ControlBar({
           <div className="hidden h-6 w-px bg-slate-800 lg:block" />
 
           <div className="hidden lg:block text-[11px] text-slate-400 font-mono">
-            {song.bpm} BPM · {song.notes.length} notes · {formatTime(currentTimeMs)} /{' '}
+            {difficulty} · {song.bpm} BPM · {song.notes.length} notes · {formatTime(currentTimeMs)} /{' '}
             {formatTime(durationMs)}
           </div>
         </div>
@@ -102,7 +107,8 @@ export default function ControlBar({
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             onClick={onTogglePlay}
-            className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 active:scale-95"
+            disabled={countdownActive}
+            className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             {isPlaying ? 'Pause' : 'Play'}
@@ -110,8 +116,9 @@ export default function ControlBar({
 
           <button
             onClick={onRestart}
+            disabled={countdownActive}
             title="Restart"
-            className="flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 p-1.5 text-slate-300 transition hover:border-slate-600 hover:text-white"
+            className="flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 p-1.5 text-slate-300 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -221,6 +228,19 @@ export default function ControlBar({
             {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           </button>
 
+          <button
+            onClick={onToggleMetronome}
+            title={metronomeOn ? 'Disable metronome' : 'Enable metronome'}
+            className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+              metronomeOn
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400'
+                : 'border-slate-800 bg-slate-900/50 text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            <Bell className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Beat</span>
+          </button>
+
           <input
             ref={fileInputRef}
             type="file"
@@ -279,7 +299,12 @@ export default function ControlBar({
       {/* Interactive Seek & A-B Loop Progress Bar */}
       <div
         onClick={handleProgressClick}
-        className="relative h-1.5 w-full cursor-pointer bg-slate-900 group"
+        role="progressbar"
+        aria-label="Song progress"
+        aria-valuemin="0"
+        aria-valuemax={durationMs}
+        aria-valuenow={currentTimeMs}
+        className="group relative h-1.5 w-full cursor-pointer bg-slate-900"
         title="Click to seek"
       >
         {/* A-B Loop Highlight Region */}

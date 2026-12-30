@@ -13,7 +13,7 @@ Pusat indeks dokumentasi arsitektur, blueprint aplikasi, skema database, dan che
 ## 2. Checkpoint & Progres
 | Dokumen | Deskripsi |
 | :--- | :--- |
-| [CHECKPOINT.md](checkpoints/CHECKPOINT.md) | Log penyelesaian Phase 1–5, daftar endpoint API, dan bukti verifikasi (`vite build`, `oxlint`, `php artisan test`) |
+| [CHECKPOINT.md](checkpoints/CHECKPOINT.md) | Tracking roadmap Phase 0–4, riwayat phase teknis 1–5, daftar endpoint API, dan bukti verifikasi build/lint/browser |
 
 ## 3. Setup & Penggunaan
 | Dokumen | Deskripsi |

@@ -3,7 +3,9 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "npm run build:laravel && npm run build:game",
+        "build:laravel": "vite build",
+        "build:game": "npm --prefix frontend run build",
         "dev": "vite"
     },
     "devDependencies": {

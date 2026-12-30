@@ -49,6 +49,14 @@ npm run dev
 ```
 Open the local Vite URL (typically `http://localhost:5173`) in **Google Chrome** or **Microsoft Edge**.
 
+For the integrated Laravel page at `https://piano-app.test`, build the frontend from the project root:
+
+```bash
+npm run build
+```
+
+The build writes the React bundle to `public/game/`; Laravel serves that bundle from `/`.
+
 ---
 
 ## Connecting a 61-Key USB/MIDI Keyboard

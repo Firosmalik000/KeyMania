@@ -98,6 +98,9 @@ export default function HudOverlay({
               <span className="text-[11px] font-bold uppercase tracking-widest text-slate-300">
                 Combo
               </span>
+              <span className="ml-1 rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-200">
+                ×{stats.multiplier || 1}
+              </span>
             </div>
           )}
         </div>
@@ -114,13 +117,20 @@ export default function HudOverlay({
 
         {/* Judgment Popup */}
         {lastJudgment && (
-          <div
-            key={lastJudgment.id}
-            className={`text-2xl font-black uppercase tracking-widest sm:text-3xl transition-transform ${
-              JUDGMENT_STYLES[lastJudgment.type] || 'text-white'
-            }`}
-          >
-            {lastJudgment.type}
+          <div key={lastJudgment.id} className="text-center">
+            <div
+              className={`text-2xl font-black uppercase tracking-widest sm:text-3xl transition-transform ${
+                JUDGMENT_STYLES[lastJudgment.type] || 'text-white'
+              }`}
+            >
+              {lastJudgment.type}
+            </div>
+            {lastJudgment.timingDeltaMs !== null && lastJudgment.timingDeltaMs !== undefined && (
+              <div className="mt-1 rounded-full bg-slate-950/70 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-300 backdrop-blur">
+                {Math.abs(Math.round(lastJudgment.timingDeltaMs))}ms{' '}
+                {lastJudgment.timingDeltaMs > 0 ? 'late' : 'early'}
+              </div>
+            )}
           </div>
         )}
 

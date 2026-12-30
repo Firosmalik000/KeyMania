@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
 import ControlBar from './components/ControlBar';
+import CountdownOverlay from './components/CountdownOverlay';
 import HudOverlay from './components/HudOverlay';
 import OsuLobby from './components/OsuLobby';
 import PianoCanvas from './components/PianoCanvas';
@@ -11,19 +12,23 @@ import {
   playNoteDuration,
   playNoteOff,
   playNoteOn,
+  playMetronomeClick,
   releaseAllNotes,
   setAudioEnabled,
 } from './engine/audioEngine';
 import { detectChord } from './engine/chordDetector';
 import {
-  TIMING_WINDOWS,
   applyJudgment,
   createInitialStats,
   evaluateHitTiming,
   finalizeStats,
+  getTimingWindows,
 } from './engine/judge';
 import { createMidiInputManager } from './engine/midiInput';
 import { createDemoProgression, parseMidiBuffer } from './engine/midiParser';
+import { inferDifficulty } from './engine/difficulty';
+import { createLessonSong } from './engine/lessons';
+import { awardSession, loadProgression } from './services/progression';
 import {
   deleteSong,
   fetchMe,
@@ -70,7 +75,8 @@ function saveLocalPersonalBest(songId, stats) {
 
 export default function App() {
   // Navigation & Auth state
-  const [screen, setScreen] = useState(() => (getAuthToken() ? 'lobby' : 'auth'));
+  // Guests should reach the playable lobby immediately; authentication remains optional.
+  const [screen, setScreen] = useState('lobby');
   const [user, setUser] = useState(null);
 
   // Song & Gameplay state
@@ -83,6 +89,10 @@ export default function App() {
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [mode, setMode] = useState('rhythm'); // 'rhythm' | 'wait'
   const [speedRate, setSpeedRate] = useState(1);
+  const [difficulty, setDifficulty] = useState('Beginner');
+  const [countdown, setCountdown] = useState(null);
+  const [metronomeOn, setMetronomeOn] = useState(true);
+  const [progression, setProgression] = useState(loadProgression);
   const [audioOn, setAudioOn] = useState(true);
   const [midiStatus, setMidiStatus] = useState({
     supported: false,
@@ -118,6 +128,8 @@ export default function App() {
   const statsRef = useRef(stats);
   const modeRef = useRef(mode);
   const speedRef = useRef(speedRate);
+  const difficultyRef = useRef(difficulty);
+  const metronomeRef = useRef(metronomeOn);
   const loopRef = useRef({ loopStartMs, loopEndMs, loopEnabled });
   const playbackRef = useRef({
     lastFrameTime: 0,
@@ -125,6 +137,7 @@ export default function App() {
     triggeredNoteIds: new Set(),
   });
   const judgmentCounterRef = useRef(0);
+  const metronomeBeatRef = useRef(-1);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -133,6 +146,31 @@ export default function App() {
   useEffect(() => {
     speedRef.current = speedRate;
   }, [speedRate]);
+
+  useEffect(() => {
+    difficultyRef.current = difficulty;
+  }, [difficulty]);
+
+  useEffect(() => {
+    metronomeRef.current = metronomeOn;
+  }, [metronomeOn]);
+
+  useEffect(() => {
+    if (countdown === null) return undefined;
+
+    if (metronomeOn) playMetronomeClick(countdown === 3);
+
+    const timer = window.setTimeout(() => {
+      if (countdown <= 1) {
+        setCountdown(null);
+        setIsPlaying(true);
+        return;
+      }
+      setCountdown(countdown - 1);
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  }, [countdown, metronomeOn]);
 
   useEffect(() => {
     loopRef.current = { loopStartMs, loopEndMs, loopEnabled };
@@ -220,11 +258,11 @@ export default function App() {
   }, []);
 
   const recordJudgment = useCallback(
-    (judgment, midi = null) => {
+    (judgment, midi = null, timingDeltaMs = null) => {
       statsRef.current = applyJudgment(statsRef.current, judgment);
       setStats(statsRef.current);
       judgmentCounterRef.current += 1;
-      setLastJudgment({ id: judgmentCounterRef.current, type: judgment });
+      setLastJudgment({ id: judgmentCounterRef.current, type: judgment, timingDeltaMs });
       if (midi !== null && (judgment === 'PERFECT' || judgment === 'GOOD')) {
         spawnParticles(midi, judgment);
       }
@@ -241,6 +279,7 @@ export default function App() {
       if (screen !== 'playing' || !isPlaying || modeRef.current !== 'rhythm') return;
 
       const nowMs = playbackRef.current.currentTimeMs;
+      const timingWindows = getTimingWindows(difficultyRef.current);
       const notes = sessionNotesRef.current;
 
       let candidate = null;
@@ -250,21 +289,21 @@ export default function App() {
         if (n.status !== 'pending') continue;
         if (n.midi !== midi) continue;
         const delta = Math.abs(n.timeMs - nowMs);
-        if (delta <= TIMING_WINDOWS.MISS && delta < bestDelta) {
+        if (delta <= timingWindows.MISS && delta < bestDelta) {
           candidate = n;
           bestDelta = delta;
         }
-        if (n.timeMs - nowMs > TIMING_WINDOWS.MISS) break;
+        if (n.timeMs - nowMs > timingWindows.MISS) break;
       }
 
       if (candidate) {
-        const judgment = evaluateHitTiming(bestDelta);
+        const judgment = evaluateHitTiming(bestDelta, timingWindows);
         if (judgment === 'PERFECT' || judgment === 'GOOD') {
           candidate.status = 'hit';
-          recordJudgment(judgment, midi);
+          recordJudgment(judgment, midi, nowMs - candidate.timeMs);
         } else if (judgment === 'MISS') {
           candidate.status = 'missed';
-          recordJudgment('MISS');
+          recordJudgment('MISS', midi, nowMs - candidate.timeMs);
         }
       }
     },
@@ -305,10 +344,12 @@ export default function App() {
 
       let nextTime = playbackRef.current.currentTimeMs + dt;
       const notes = sessionNotesRef.current;
+      const timingWindows = getTimingWindows(difficultyRef.current);
       const { loopStartMs: lStart, loopEndMs: lEnd, loopEnabled: lOn } = loopRef.current;
 
       if (lOn && lStart !== null && lEnd !== null && lEnd > lStart && nextTime >= lEnd) {
         nextTime = lStart;
+        metronomeBeatRef.current = Math.floor(nextTime / (60000 / Math.max(1, song.bpm || 120))) - 1;
         for (let i = 0; i < notes.length; i++) {
           if (notes[i].timeMs >= lStart) {
             notes[i].status = 'pending';
@@ -356,7 +397,7 @@ export default function App() {
       } else {
         for (let i = 0; i < notes.length; i++) {
           const n = notes[i];
-          if (n.status === 'pending' && nextTime - n.timeMs > TIMING_WINDOWS.MISS) {
+          if (n.status === 'pending' && nextTime - n.timeMs > timingWindows.MISS) {
             n.status = 'missed';
             recordJudgment('MISS');
           }
@@ -366,6 +407,13 @@ export default function App() {
 
       playbackRef.current.currentTimeMs = nextTime;
       setCurrentTimeMs(nextTime);
+
+      const beatMs = 60000 / Math.max(1, song.bpm || 120);
+      const beatIndex = Math.floor(nextTime / beatMs);
+      if (metronomeRef.current && beatIndex > metronomeBeatRef.current) {
+        metronomeBeatRef.current = beatIndex;
+        playMetronomeClick(beatIndex % 4 === 0);
+      }
 
       for (let i = 0; i < notes.length; i++) {
         const note = notes[i];
@@ -393,7 +441,24 @@ export default function App() {
         statsRef.current = finalStats;
         setStats(finalStats);
         const { best, isNewBest } = saveLocalPersonalBest(song.id, finalStats);
-        setResultData({ stats: finalStats, personalBest: best, isNewBest });
+        const progressionSongId = song.progressionSongId || song.id;
+        const progressionUpdate = awardSession(progression, {
+          songId: progressionSongId,
+          score: finalStats.score,
+          accuracy: finalStats.accuracy,
+          durationMs: song.durationMs / Math.max(0.25, speedRef.current),
+        });
+        setProgression(progressionUpdate.profile);
+        const mistakeNotes = notes
+          .filter((note) => note.status === 'missed')
+          .map(({ status: _status, ...note }) => note);
+        setResultData({
+          stats: finalStats,
+          personalBest: best,
+          isNewBest,
+          mistakeNotes,
+          progression: progressionUpdate,
+        });
 
         if (typeof song.id === 'number') {
           saveScore({
@@ -420,11 +485,12 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, isPlaying, song, instrument, recordJudgment, refreshLibrary]);
+  }, [screen, isPlaying, song, instrument, progression, recordJudgment, refreshLibrary]);
 
   const resetSession = useCallback(
     (targetSong = song) => {
       setIsPlaying(false);
+      setCountdown(null);
       releaseAllNotes();
       const freshNotes = cloneNotesForSession(targetSong.notes);
       sessionNotesRef.current = freshNotes;
@@ -436,6 +502,7 @@ export default function App() {
 
       playbackRef.current.currentTimeMs = 0;
       playbackRef.current.triggeredNoteIds.clear();
+      metronomeBeatRef.current = -1;
       setCurrentTimeMs(0);
       setLastJudgment(null);
       setWaitingNoteNames([]);
@@ -476,7 +543,12 @@ export default function App() {
     await ensureAudioStarted();
     await loadSongFromMeta(entry);
     setScreen('playing');
-    setIsPlaying(true);
+    setCountdown(3);
+  };
+
+  const handleSelectSongMeta = (entry) => {
+    setSelectedSongMeta(entry);
+    setDifficulty(inferDifficulty(entry));
   };
 
   const handleUploadMidiToBackend = async (file) => {
@@ -492,6 +564,7 @@ export default function App() {
     });
     await refreshLibrary();
     setSelectedSongMeta(created);
+    setDifficulty(inferDifficulty(parsed));
     const loaded = {
       ...parsed,
       id: created.id,
@@ -533,16 +606,66 @@ export default function App() {
 
   const togglePlay = async () => {
     await ensureAudioStarted();
+    if (countdown !== null) return;
     if (!isPlaying && playbackRef.current.currentTimeMs >= song.durationMs) {
       resetSession(song);
+      setCountdown(3);
+      return;
     }
     setIsPlaying((prev) => !prev);
+  };
+
+  const restartSession = () => {
+    resetSession(song);
+    setCountdown(3);
+  };
+
+  const startPracticeMistakes = (mistakeNotes = []) => {
+    if (mistakeNotes.length === 0) {
+      restartSession();
+      setResultData(null);
+      return;
+    }
+
+    const paddingMs = 1000;
+    const startMs = Math.max(0, Math.min(...mistakeNotes.map((note) => note.timeMs)) - paddingMs);
+    const endMs = Math.max(...mistakeNotes.map((note) => note.timeMs + note.durationMs)) + paddingMs;
+    const practiceNotes = song.notes
+      .filter((note) => note.timeMs >= startMs && note.timeMs <= endMs)
+      .map((note) => ({ ...note, timeMs: note.timeMs - startMs }));
+    const practiceSong = {
+      ...song,
+      id: `practice-${song.id}`,
+      progressionSongId: song.progressionSongId || song.id,
+      title: `${song.title} · Mistake Practice`,
+      notes: practiceNotes,
+      durationMs: Math.max(1000, endMs - startMs),
+    };
+
+    setSong(practiceSong);
+    resetSession(practiceSong);
+    setResultData(null);
+    setScreen('playing');
+    setCountdown(3);
+  };
+
+  const handleStartLesson = async (lessonId) => {
+    await ensureAudioStarted();
+    const lessonSong = createLessonSong(lessonId);
+    setSong(lessonSong);
+    setSelectedSongMeta(null);
+    setDifficulty('Beginner');
+    setMode('wait');
+    resetSession(lessonSong);
+    setScreen('playing');
+    setCountdown(3);
   };
 
   const handleSeek = (targetMs) => {
     const clamped = Math.max(0, Math.min(song.durationMs, targetMs));
     playbackRef.current.currentTimeMs = clamped;
     playbackRef.current.triggeredNoteIds.clear();
+    metronomeBeatRef.current = Math.floor(clamped / (60000 / Math.max(1, song.bpm || 120))) - 1;
     const notes = sessionNotesRef.current;
     for (let i = 0; i < notes.length; i++) {
       if (notes[i].timeMs >= clamped) {
@@ -562,6 +685,7 @@ export default function App() {
   const handleLoadDemo = () => {
     const demo = createDemoProgression();
     setSong(demo);
+    setDifficulty('Beginner');
     setLoopStartMs(null);
     setLoopEndMs(null);
     setLoopEnabled(false);
@@ -575,6 +699,7 @@ export default function App() {
       const buffer = await file.arrayBuffer();
       const parsed = parseMidiBuffer(buffer, file.name);
       setSong(parsed);
+      setDifficulty(inferDifficulty(parsed));
       setLoopStartMs(null);
       setLoopEndMs(null);
       setLoopEnabled(false);
@@ -611,16 +736,20 @@ export default function App() {
         songs={librarySongs}
         selectedSongMeta={selectedSongMeta}
         instrument={instrument}
+        difficulty={difficulty}
+        progression={progression}
         mode={mode}
         speedRate={speedRate}
         midiStatus={midiStatus}
         isLoading={libraryLoading}
         apiError={apiError}
-        onSelectSongMeta={setSelectedSongMeta}
+        onSelectSongMeta={handleSelectSongMeta}
         onInstrumentChange={setInstrument}
         onSelectMidiDevice={(deviceId) => midiManagerRef.current?.setSelectedDeviceId(deviceId)}
         onModeChange={setMode}
         onSpeedChange={setSpeedRate}
+        onDifficultyChange={setDifficulty}
+        onStartLesson={handleStartLesson}
         onStartGame={handleStartFromLobby}
         onUploadMidi={handleUploadMidiToBackend}
         onToggleFavorite={handleToggleFavorite}
@@ -639,13 +768,16 @@ export default function App() {
         currentTimeMs={currentTimeMs}
         mode={mode}
         speedRate={speedRate}
+        difficulty={difficulty}
+        countdownActive={countdown !== null}
+        metronomeOn={metronomeOn}
         audioOn={audioOn}
         midiStatus={midiStatus}
         loopStartMs={loopStartMs}
         loopEndMs={loopEndMs}
         loopEnabled={loopEnabled}
         onTogglePlay={togglePlay}
-        onRestart={() => resetSession(song)}
+        onRestart={restartSession}
         onSeek={handleSeek}
         onModeChange={(nextMode) => {
           setMode(nextMode);
@@ -653,6 +785,7 @@ export default function App() {
         }}
         onSpeedChange={setSpeedRate}
         onToggleAudio={handleToggleAudio}
+        onToggleMetronome={() => setMetronomeOn((value) => !value)}
         onSetLoopA={() => setLoopStartMs(Math.round(playbackRef.current.currentTimeMs))}
         onSetLoopB={() => {
           const b = Math.round(playbackRef.current.currentTimeMs);
@@ -675,6 +808,7 @@ export default function App() {
         }}
         onBackToLobby={() => {
           setIsPlaying(false);
+          setCountdown(null);
           releaseAllNotes();
           setScreen('lobby');
         }}
@@ -699,6 +833,7 @@ export default function App() {
           isWaitingForNotes={mode === 'wait' && waitingNoteNames.length > 0}
           waitingNoteNames={waitingNoteNames}
         />
+        <CountdownOverlay value={countdown} />
       </main>
 
       {resultData && (
@@ -707,15 +842,20 @@ export default function App() {
           stats={resultData.stats}
           mode={mode}
           speedRate={speedRate}
+          difficulty={difficulty}
+          progression={resultData.progression}
+          mistakeNotes={resultData.mistakeNotes}
           personalBest={resultData.personalBest}
           isNewBest={resultData.isNewBest}
           onRetry={() => {
             resetSession(song);
-            setIsPlaying(true);
+            setCountdown(3);
           }}
+          onPracticeMistakes={() => startPracticeMistakes(resultData.mistakeNotes)}
           onClose={() => setResultData(null)}
           onBackToLobby={() => {
             setResultData(null);
+            setCountdown(null);
             setScreen('lobby');
           }}
         />
